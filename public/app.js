@@ -728,7 +728,13 @@ function viewSearch() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => doSearch(q.value.trim()), 350);
   };
-  q.onkeydown = (e) => e.key === 'Enter' && (q.blur(), doSearch(q.value.trim()));
+  // Must not return a value: a handler property that returns false cancels the key press,
+  // which swallowed every typed character on the iPhone.
+  q.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    q.blur();
+    doSearch(q.value.trim());
+  });
   if (lastQuery) doSearch(lastQuery);
   else if (!isIOS) q.focus();
 }
@@ -837,7 +843,9 @@ async function viewPodcast(feedUrl) {
     <p class="label">${episodes.length} Folgen · ${episodes.filter((e) => !state.progress[e.id]?.played).length} ungehört</p>
     <ul class="list" id="eps">${episodes.slice(0, 50).map((e) => epItem(e)).join('')}</ul>
     ${episodes.length > 50 ? '<button type="button" class="raw-block" id="more">Ältere Folgen</button>' : ''}`;
-  $('#desc').onclick = (e) => e.currentTarget.classList.toggle('open');
+  $('#desc').onclick = (e) => {
+    e.currentTarget.classList.toggle('open');
+  };
   const olderBtn = $('#olderBtn');
   if (olderBtn) olderBtn.onclick = () => markOlderFinished(episodes[0]);
   $('#subBtn').onclick = () => {
