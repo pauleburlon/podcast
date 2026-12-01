@@ -49,7 +49,7 @@ Lokal läuft die App weiter mit `node server.js` (ohne Schlüssel, der lokale Se
 Die Oberfläche nutzt das Designsystem **Raw** (Charter, Browserfarben, eckig, keine Icons). Die Dateien in
 `public/raw/` sind aus dem Raw-Designsystem kopiert: `css/tokens.css`, `css/fonts.css`, `css/bundle.css`
 (im System `components/bundle.css`) und `fonts/` samt `licenses.md`. Ändert sich Raw, diese Dateien neu kopieren.
-`public/style.css` enthält nur das Layout der App. Das App-Symbol ist der Name in Charter Bold, schwarz auf weiß.
+`public/style.css` enthält nur das Layout der App. Das App-Symbol ist wie bei To-do und Cineville der Name in Charter Bold, als Link gesetzt (blau, unterstrichen, zentriert).
 
 ## Aufbau
 
