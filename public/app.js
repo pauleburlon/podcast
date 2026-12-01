@@ -16,6 +16,7 @@ const WORKER_URL = 'https://podcast-proxy.pauleburlon.workers.dev';
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = isLocal ? '' : WORKER_URL;
 const KEY_STORE = 'pod.key';
+let keyRejected = false; // shown once on the key screen
 const needsKey = () => !isLocal && !localStorage.getItem(KEY_STORE);
 
 async function api(path, opts = {}) {
@@ -23,7 +24,9 @@ async function api(path, opts = {}) {
   const r = await fetch(API + path, { ...opts, headers });
   if (r.status === 401 && !isLocal) {
     localStorage.removeItem(KEY_STORE);
-    location.hash = '#/key';
+    keyRejected = true;
+    if (location.hash.startsWith('#/key')) route();
+    else location.hash = '#/key';
     throw new Error('Zugangsschlüssel fehlt oder ist falsch');
   }
   return r;
@@ -840,8 +843,9 @@ function viewKey() {
   view.innerHTML = `
     <p>Gib einmal den Zugangsschlüssel ein. Danach merkt sich die App ihn auf diesem Gerät.</p>
     <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Zugangsschlüssel" placeholder="Zugangsschlüssel" style="width:100%">
-    <p class="raw-meta" id="keyMsg"></p>
+    <p class="raw-meta" id="keyMsg">${keyRejected ? 'Der Schlüssel stimmt nicht.' : ''}</p>
     <button type="button" class="raw-block" id="keySave">Speichern</button>`;
+  keyRejected = false;
   $('#keySave').onclick = async () => {
     const key = $('#keyInput').value.trim();
     if (!key) return;
@@ -853,11 +857,8 @@ function viewKey() {
       location.hash = '#/library';
       scheduleSync();
     } catch {
-      if (!localStorage.getItem(KEY_STORE)) {
-        location.hash = '#/key';
-        route();
-        $('#keyMsg').textContent = 'Der Schlüssel stimmt nicht.';
-      } else $('#keyMsg').textContent = 'Keine Verbindung. Bist du online?';
+      // A wrong key re-renders this screen with its message (see api()); anything else is the network.
+      if (localStorage.getItem(KEY_STORE)) $('#keyMsg').textContent = 'Keine Verbindung. Bist du online?';
     }
   };
 }
