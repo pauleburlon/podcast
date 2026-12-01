@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Podcasts</title>
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121212" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Podcasts" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="raw/css/tokens.css" />
+  <link rel="stylesheet" href="raw/css/fonts.css" />
+  <link rel="stylesheet" href="raw/css/bundle.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <a class="back hidden" id="backBtn" href="#/library">← Zurück</a>
+      <h1 id="title">Bibliothek</h1>
+    </header>
+    <main id="view"></main>
+  </div>
+
+  <div class="dock">
+    <div class="mini hidden" id="mini">
+      <button type="button" class="raw-bare mini-open" id="miniOpen">
+        <b id="miniTitle"></b>
+        <span class="raw-meta" id="miniShow"></span>
+      </button>
+      <button type="button" class="raw-tap" id="miniPlay">Abspielen</button>
+      <div class="mini-progress"><div id="miniBar"></div></div>
+    </div>
+    <nav class="tabs" aria-label="Bereiche">
+      <a href="#/library" data-tab="library">Bibliothek</a>
+      <a href="#/new" data-tab="new">Neu</a>
+      <a href="#/downloads" data-tab="downloads">Downloads</a>
+      <a href="#/search" data-tab="search">Suche</a>
+    </nav>
+  </div>
+
+  <dialog class="raw-sheet player" id="sheet" aria-label="Player">
+    <div class="sheet-top"><button type="button" class="raw-tap" id="sheetClose">Schließen</button></div>
+    <div id="sheetArt"></div>
+    <h2 id="sheetTitle"></h2>
+    <p class="raw-meta" id="sheetShow"></p>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position" />
+    <div class="times"><span id="cur">0:00</span><span id="rem">-0:00</span></div>
+    <div class="controls">
+      <button type="button" class="raw-tap" id="back15" aria-label="15 Sekunden zurück">−15 s</button>
+      <button type="button" class="raw-tap play-main" id="play">Abspielen</button>
+      <button type="button" class="raw-tap" id="fwd30" aria-label="30 Sekunden vor">+30 s</button>
+    </div>
+    <div class="options">
+      <button type="button" class="raw-tap" id="speed">Tempo 1×</button>
+      <button type="button" class="raw-tap" id="sleep">Timer aus</button>
+      <button type="button" class="raw-tap" id="queueBtn">Warteschlange</button>
+    </div>
+    <div class="notes" id="sheetNotes"></div>
+  </dialog>
+
+  <dialog class="raw-sheet" id="menu" aria-label="Aktionen"></dialog>
+
+  <div class="raw-toast toast hidden" id="toast" role="status"></div>
+  <audio id="audio" preload="metadata"></audio>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

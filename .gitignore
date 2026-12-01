@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+.wrangler/
+worker/.wrangler/
+.claude/
+# the Worker's access key, kept only on this Mac
+.access-key

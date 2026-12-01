@@ -1,0 +1,83 @@
+// Podcasts proxy — Cloudflare Worker.
+// Fetches podcast feeds, search results and audio files for the app, because most feed and audio
+// servers don't let a browser read them directly (no CORS headers).
+// Only the app may use it: requests need the access key (secret ACCESS_KEY) in the X-Podcast-Key
+// header, so the Worker can't be used as an open proxy by anyone who finds its address.
+
+const ALLOWED_ORIGINS = ['https://pauleburlon.github.io', 'http://localhost:3000'];
+const UA = 'PodcastWebApp/1.0 (+https://pauleburlon.github.io/podcast/)';
+
+function cors(req) {
+  const origin = req.headers.get('Origin');
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    'Access-Control-Allow-Headers': 'X-Podcast-Key',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+const text = (req, status, body) =>
+  new Response(body, { status, headers: { ...cors(req), 'Content-Type': 'text/plain; charset=utf-8' } });
+
+// Constant-time comparison, so the key can't be guessed byte by byte from response times.
+function sameKey(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function targetUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return ['http:', 'https:'].includes(u.protocol) ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
+    if (req.method !== 'GET') return text(req, 405, 'Nur GET');
+    if (!sameKey(req.headers.get('X-Podcast-Key') || '', env.ACCESS_KEY || '')) return text(req, 401, 'Zugangsschlüssel fehlt oder ist falsch');
+
+    const url = new URL(req.url);
+
+    if (url.pathname === '/api/search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q) return text(req, 400, 'q fehlt');
+      const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=30&term=${encodeURIComponent(q)}`);
+      return new Response(r.body, { status: r.status, headers: { ...cors(req), 'Content-Type': 'application/json', 'Cache-Control': 'max-age=600' } });
+    }
+
+    if (url.pathname === '/api/feed' || url.pathname === '/api/media') {
+      const target = targetUrl(url.searchParams.get('url') || '');
+      if (!target) return text(req, 400, 'Ungültige URL');
+      const isFeed = url.pathname === '/api/feed';
+      let r;
+      try {
+        r = await fetch(target, {
+          headers: { 'User-Agent': UA, Accept: isFeed ? 'application/rss+xml, application/xml, text/xml, */*' : '*/*' },
+          redirect: 'follow',
+        });
+      } catch (e) {
+        return text(req, 502, `Nicht erreichbar: ${e.message}`);
+      }
+      if (!r.ok) return text(req, 502, `Server antwortet mit ${r.status}`);
+      const headers = {
+        ...cors(req),
+        'Content-Type': r.headers.get('content-type') || (isFeed ? 'application/xml' : 'application/octet-stream'),
+        'Cache-Control': isFeed ? 'max-age=300' : 'no-store',
+      };
+      if (r.headers.get('content-length')) headers['Content-Length'] = r.headers.get('content-length');
+      // The body is streamed through, so large audio files never sit in the Worker's memory.
+      return new Response(r.body, { status: 200, headers });
+    }
+
+    return text(req, 404, 'Unbekannter Pfad');
+  },
+};

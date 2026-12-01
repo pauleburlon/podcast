@@ -1,0 +1,362 @@
+/* Raw — the plain layer.
+   Load after css/tokens.css and css/fonts.css. Plain HTML elements are the components; a few raw- classes
+   cover the patterns HTML has no element for. No motion, no shadows, no rounding. */
+
+/* ---------- Page ---------- */
+:root { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 28px;
+  font-kerning: normal;
+  -webkit-text-size-adjust: 100%;
+  counter-reset: raw-figure;
+}
+
+/* One left-aligned column with a margin column to its right; the two are centred together on wide screens. */
+.raw-page {
+  box-sizing: border-box;
+  max-width: calc(var(--measure) + 2 * var(--space-3));
+  margin-inline: auto;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+}
+@media (min-width: 900px) {
+  .raw-page {
+    max-width: calc(var(--measure) + var(--space-4) + var(--margin-column));
+    padding: var(--space-4) calc(var(--margin-column)) var(--space-4) var(--space-4);
+  }
+}
+
+::selection { background: var(--mark); color: var(--on-mark); }
+
+/* ---------- Text ---------- */
+h1, h2, h3 { font-weight: 700; margin: var(--space-4) 0 var(--space-2); }
+h1 { font-size: 36px; line-height: 40px; margin-top: 0; }
+h2 { font-size: 27px; line-height: 32px; }
+h3 { font-size: 21px; line-height: 28px; margin-top: var(--space-3); }
+
+p, ul, ol, dl, pre, blockquote, table, figure { margin: 0 0 var(--space-3); }
+ul, ol { padding-left: var(--space-3); }
+li + li { margin-top: 0; }
+blockquote { margin-left: var(--space-3); margin-right: 0; }
+
+small, .raw-meta { font-size: 15px; line-height: 22px; }
+.raw-meta { color: var(--ink-muted); }
+
+mark { background: var(--mark); color: var(--on-mark); padding: 0 2px; }
+
+code, kbd, samp, pre { font-family: var(--font-mono); font-size: 15px; }
+pre {
+  line-height: 24px;
+  padding: var(--space-2);
+  background: var(--paper-2);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--radius-0);
+  overflow-x: auto;
+}
+
+hr { border: 0; border-top: var(--stroke-1) solid var(--line); margin: var(--space-3) 0; }
+
+/* ---------- Links ---------- */
+a {
+  color: var(--link);
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--stroke-1);
+  text-underline-offset: 3px;
+}
+a:visited { color: var(--link-visited); }
+a:hover { text-decoration-thickness: var(--stroke-2); }
+a:active { color: var(--link-active); }
+:focus-visible { outline: var(--stroke-2) solid var(--focus); outline-offset: 2px; }
+
+/* Nav: a row of plain links. The current page is plain text, not a link. */
+.raw-nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-3); }
+.raw-nav a[aria-current="page"] { color: var(--ink); text-decoration: none; font-weight: 700; }
+
+/* ---------- Button ---------- */
+button, .raw-button {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 22px;
+  padding: 2px var(--space-2);
+  color: var(--ink);
+  background: var(--paper-2);
+  border: var(--stroke-1) solid var(--ink);
+  border-radius: var(--radius-0);
+  cursor: pointer;
+}
+/* Hover only where there is a pointer that hovers: iOS keeps :hover after a tap until you tap elsewhere. */
+@media (hover: hover) {
+  button:hover, .raw-button:hover { background: var(--ink); color: var(--paper); }
+}
+/* Pressed: a 1px drop by transform, so an absolutely positioned button keeps its position. */
+button:active, .raw-button:active { transform: translateY(1px); }
+button:disabled { color: var(--ink-muted); border-color: var(--line); background: var(--paper-2); cursor: not-allowed; transform: none; }
+
+/* ---------- Raw in apps ---------- */
+/* A button that is a row, a day or a box: no button shape, no hover inversion, no drop. */
+button.raw-bare, .raw-bare {
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.raw-bare:hover, .raw-bare:hover { background: none; color: inherit; }
+}
+button.raw-bare:active, .raw-bare:active { transform: none; }
+
+/* Tap area: same look, a 44px target. The ::after reaches 8px above and below, 4px left and right.
+   :where() keeps the position at zero specificity, so an app rule that positions the control wins. */
+:where(.raw-tap) { position: relative; }
+.raw-tap::after { content: ""; position: absolute; inset: -8px -4px; }
+
+/* The tall button for a full-width action: the same button, 42px (one and a half lines) high. */
+button.raw-block, .raw-block {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px var(--space-2);
+  text-align: center;
+}
+
+/* Text field: 42px high, square, 18px Charter (iOS zooms into anything under 16px). */
+.raw-input,
+input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"],
+input[type="tel"], input[type="number"], input[type="password"], textarea {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 6px var(--space-1);
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--radius-0);
+}
+textarea { height: auto; min-height: 42px; }
+::placeholder { color: var(--ink-muted); opacity: 1; }
+
+/* Checkbox: 21px, square, ink border; checked fills with accent and draws the tick in on-accent. */
+input[type="checkbox"].raw-check {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  vertical-align: -4px;
+  background: var(--paper);
+  border: var(--stroke-1) solid var(--ink);
+  border-radius: var(--radius-0);
+  cursor: pointer;
+}
+input[type="checkbox"].raw-check::before {
+  content: "";
+  width: 5px;
+  height: 11px;
+  border: solid var(--on-accent);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+  visibility: hidden;
+}
+input[type="checkbox"].raw-check:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"].raw-check:checked::before { visibility: visible; }
+input[type="checkbox"].raw-check:disabled { background: var(--paper-2); border-color: var(--line); cursor: not-allowed; }
+
+/* Sheet from the bottom: paper, a line border without its bottom edge, square, no motion. */
+dialog.raw-sheet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  max-height: 85vh;
+  margin: auto 0 0;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--stroke-1) solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-0);
+}
+/* The fallback in var() matters: ::backdrop does not inherit custom properties in older Safari. */
+dialog.raw-sheet::backdrop { background: color-mix(in srgb, var(--paper, #fff) 75%, transparent); }
+
+/* Toast: a short message with at most one action, a Raw button. */
+.raw-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--stroke-1) solid var(--ink);
+  border-radius: var(--radius-0);
+}
+
+/* Chip: a framed keyword in mono. The yellow raw-tag stays for placeholders. */
+.raw-chip, button.raw-chip {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  padding: 0 var(--space-1);
+  color: var(--ink-muted);
+  background: none;
+  border: var(--stroke-1) solid var(--line);
+  border-radius: var(--radius-0);
+}
+.raw-chip-accent, button.raw-chip-accent { color: var(--accent); border-color: var(--accent); }
+@media (hover: hover) {
+  button.raw-chip:hover { background: none; color: var(--ink); }
+  button.raw-chip-accent:hover { color: var(--accent); }
+}
+
+/* Selected: aria-pressed="true" fills with accent. Hover never changes a selected control. */
+button[aria-pressed="true"], .raw-button[aria-pressed="true"], .raw-bare[aria-pressed="true"],
+button[aria-pressed="true"]:hover, .raw-button[aria-pressed="true"]:hover, .raw-bare[aria-pressed="true"]:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---------- Table ---------- */
+table { border-collapse: collapse; }
+th, td {
+  border: var(--stroke-1) solid var(--line);
+  padding: 0 var(--space-1);
+  text-align: left;
+  vertical-align: top;
+}
+th { font-weight: 700; }
+th.num, td.num { text-align: right; }
+caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  padding-bottom: var(--space-1);
+}
+.raw-source { font-size: 15px; line-height: 22px; color: var(--ink-muted); margin-top: calc(-1 * var(--space-3) + var(--space-1)); }
+
+/* ---------- Figure ---------- */
+figure { counter-increment: raw-figure; margin-left: 0; margin-right: 0; }
+figcaption {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-muted);
+  margin-top: var(--space-1);
+}
+figcaption::before { content: "Figure " counter(raw-figure) ". "; color: var(--ink); font-weight: 700; }
+figure[data-unnumbered] { counter-increment: none; }
+figure[data-unnumbered] figcaption::before { content: none; }
+
+/* Charts are inline SVG drawn with these classes. */
+.raw-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.raw-chart text { font-family: var(--font-mono); font-size: 13px; fill: var(--ink-muted); }
+.raw-chart .raw-value { fill: var(--ink); }
+.raw-chart .raw-axis { stroke: var(--line); stroke-width: var(--stroke-1); fill: none; }
+.raw-chart .raw-grid { stroke: var(--line-faint); stroke-width: var(--stroke-1); fill: none; }
+.raw-chart .raw-line { fill: none; stroke-width: var(--stroke-2); }
+.raw-s1 { fill: var(--data-1); stroke: var(--data-1); }
+.raw-s2 { fill: var(--data-2); stroke: var(--data-2); }
+.raw-s3 { fill: var(--data-3); stroke: var(--data-3); }
+.raw-s4 { fill: var(--data-4); stroke: var(--data-4); }
+.raw-chart .raw-line.raw-s1, .raw-chart .raw-line.raw-s2,
+.raw-chart .raw-line.raw-s3, .raw-chart .raw-line.raw-s4 { fill: none; }
+
+/* ---------- Placeholder ---------- */
+/* An empty slot for a figure that does not exist yet. */
+.raw-placeholder {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 168px;
+  border: var(--stroke-1) dashed var(--line);
+  background-image: repeating-linear-gradient(135deg, var(--line-faint) 0 1px, transparent 1px var(--space-1));
+}
+/* A real chart drawn from dummy data: hatched over, tagged. */
+figure[data-placeholder] > .raw-figure-body { position: relative; }
+figure[data-placeholder] > .raw-figure-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(135deg, var(--line-faint) 0 1px, transparent 1px var(--space-1));
+  pointer-events: none;
+}
+figure[data-placeholder] > .raw-figure-body > .raw-tag {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  z-index: 1;
+}
+.raw-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 var(--space-1);
+  background: var(--mark);
+  color: var(--on-mark);
+}
+
+/* ---------- Entries (publications, projects, CV lines) ---------- */
+.raw-entries { list-style: none; padding: 0; }
+.raw-entry { display: grid; grid-template-columns: 7ch 1fr; column-gap: var(--space-2); }
+.raw-entry + .raw-entry { margin-top: var(--space-2); }
+.raw-entry > time, .raw-entry > .raw-year {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--ink-muted);
+}
+.raw-entry p { margin: 0; }
+@media (max-width: 480px) {
+  .raw-entry { grid-template-columns: 1fr; }
+}
+/* Wide screens: an entry's facts line moves into the margin column, level with the entry's first line. */
+@media (min-width: 900px) {
+  .raw-entry { position: relative; }
+  .raw-entry .raw-meta {
+    position: absolute;
+    top: 4px;
+    left: calc(100% + var(--space-4));
+    width: calc(var(--margin-column) - var(--space-4));
+    margin: 0;
+  }
+}
+
+/* ---------- Footer ---------- */
+.raw-footer {
+  margin-top: var(--space-4);
+  padding-top: var(--space-2);
+  border-top: var(--stroke-1) solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.raw-footer p { margin: 0; }
+.raw-footer code { font-size: 13px; }

@@ -1,0 +1,110 @@
+/* Podcasts — app layer on top of Raw (raw/css/tokens.css, fonts.css, bundle.css).
+   Only layout lives here; colours, type, buttons, fields, sheets and toasts come from Raw. */
+
+.hidden { display: none !important; }
+img { display: block; }
+
+.app {
+  box-sizing: border-box;
+  max-width: calc(var(--measure) + 2 * var(--space-3));
+  margin-inline: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-3)) var(--space-3)
+    calc(env(safe-area-inset-bottom, 0px) + 160px);
+}
+.top h1 { margin: 0 0 var(--space-3); overflow-wrap: anywhere; }
+.back { display: inline-block; font-size: 15px; line-height: 22px; padding: 8px 0; margin-top: -8px; }
+
+.label {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+/* ---------- Dock: mini player + tabs ---------- */
+.dock {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-top: var(--stroke-1) solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.dock > * { box-sizing: border-box; max-width: calc(var(--measure) + 2 * var(--space-3)); margin-inline: auto; }
+.mini {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border-bottom: var(--stroke-1) solid var(--line);
+}
+.mini-open { flex: 1; min-width: 0; display: block; }
+.mini-open b, .mini-open span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-progress { position: absolute; left: 0; right: 0; bottom: 0; height: var(--stroke-2); }
+.mini-progress div { height: 100%; width: 0; background: var(--ink); }
+
+.tabs { display: flex; justify-content: space-between; padding: 0 var(--space-3); }
+.tabs a { padding: var(--space-2) 0; }
+.tabs a[aria-current="page"] { color: var(--ink); font-weight: 700; text-decoration: none; }
+
+/* ---------- Lists ---------- */
+.list { list-style: none; padding: 0; margin: 0 0 var(--space-3); border-top: var(--stroke-1) solid var(--line); }
+.list > li { border-bottom: var(--stroke-1) solid var(--line); }
+
+.art { width: 56px; height: 56px; object-fit: cover; background: var(--paper-2); }
+.art.raw-placeholder { min-height: 0; }
+.art.big { width: 112px; height: 112px; }
+
+.pod { display: grid; grid-template-columns: 56px 1fr; gap: var(--space-2); align-items: center; width: 100%; padding: var(--space-2) 0; }
+.pod b, .pod .raw-meta { display: block; }
+
+.ep { padding: var(--space-2) 0; }
+.ep-head.with-art { display: grid; grid-template-columns: 56px 1fr; gap: var(--space-2); }
+.ep-title { font-weight: 700; overflow-wrap: anywhere; }
+.ep.played .ep-title { font-weight: 400; color: var(--ink-muted); }
+.ep-title .raw-chip { vertical-align: 2px; margin-right: 4px; }
+.progress { height: var(--stroke-2); background: var(--line-faint); margin-top: var(--space-1); }
+.progress div { height: 100%; background: var(--ink); }
+.ep-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* ---------- Podcast page ---------- */
+.hero { display: grid; grid-template-columns: 112px 1fr; gap: var(--space-2); align-items: end; margin-bottom: var(--space-3); }
+.hero .raw-meta { margin: 0 0 var(--space-2); }
+.desc { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.desc.open { display: block; }
+
+input[type="search"] { width: 100%; }
+.check { display: flex; align-items: center; gap: var(--space-1); padding: 8px 0; }
+
+/* ---------- Player sheet ---------- */
+dialog.raw-sheet.player { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-3)); height: 100%; }
+.player > * { max-width: 32rem; margin-inline: auto; }
+.sheet-top { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+.player #sheetArt .art { width: min(100%, 300px); height: auto; aspect-ratio: 1; }
+.player h2 { margin: var(--space-3) 0 var(--space-1); font-size: 21px; line-height: 28px; }
+.player .raw-meta { margin: 0 0 var(--space-2); }
+#seek { width: 100%; margin: 0; accent-color: var(--ink); height: 28px; }
+.times { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
+.controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) auto var(--space-2); }
+.controls .play-main { min-width: 8rem; min-height: 42px; font-size: 18px; }
+.options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.notes { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; border-top: var(--stroke-1) solid var(--line); padding-top: var(--space-2); }
+.notes:empty { display: none; }
+
+/* ---------- Action sheet ---------- */
+#menu h3 { margin: 0 0 var(--space-1); }
+#menu .raw-meta { margin: 0 0 var(--space-3); }
+.menu-items { display: grid; gap: var(--space-2); }
+
+.toast {
+  position: fixed;
+  left: var(--space-3); right: var(--space-3);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 140px);
+  z-index: 6;
+  max-width: 30rem;
+  margin-inline: auto;
+}
