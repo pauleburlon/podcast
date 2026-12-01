@@ -720,7 +720,7 @@ let searchTimer, lastQuery = '';
 function viewSearch() {
   setHeader('Suche');
   view.innerHTML = `
-    <input id="q" type="search" placeholder="Podcast oder Feed-URL" aria-label="Podcast oder Feed-URL" autocomplete="off" enterkeyhint="search" value="${esc(lastQuery)}">
+    <input id="q" type="text" inputmode="search" enterkeyhint="search" placeholder="Podcast oder Feed-URL" aria-label="Podcast oder Feed-URL" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%" value="${esc(lastQuery)}">
     <p class="raw-meta">Durchsucht das Apple-Podcast-Verzeichnis, bei Bedarf fyyd.de. Eine RSS-Feed-URL geht auch.</p>
     <div id="results"></div>`;
   const q = $('#q');
@@ -912,8 +912,11 @@ window.addEventListener('hashchange', () => {
   route();
   window.scrollTo(0, 0);
 });
-window.addEventListener('online', () => (route(), scheduleSync()));
-window.addEventListener('offline', route);
+// Going on- or offline re-renders the page for the offline note, but never while you are typing:
+// rebuilding the page would throw away the text field and the keyboard.
+const typing = () => document.activeElement?.matches?.('#view input, #view textarea');
+window.addEventListener('online', () => (typing() || route(), scheduleSync()));
+window.addEventListener('offline', () => typing() || route());
 $('#backBtn').onclick = (e) => {
   e.preventDefault();
   if (history.length > 1) history.back();

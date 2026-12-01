@@ -1,6 +1,6 @@
 // App-shell cache so the app opens instantly / offline. Feeds are network-first with cache fallback.
 // Audio is never routed through here (iOS needs native Range requests for streaming).
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png',
   './raw/css/tokens.css', './raw/css/fonts.css', './raw/css/bundle.css',
