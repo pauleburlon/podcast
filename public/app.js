@@ -721,7 +721,7 @@ function viewSearch() {
   setHeader('Suche');
   view.innerHTML = `
     <input id="q" type="search" placeholder="Podcast oder Feed-URL" aria-label="Podcast oder Feed-URL" autocomplete="off" enterkeyhint="search" value="${esc(lastQuery)}">
-    <p class="raw-meta">Durchsucht das Apple-Podcast-Verzeichnis. Eine RSS-Feed-URL geht auch.</p>
+    <p class="raw-meta">Durchsucht das Apple-Podcast-Verzeichnis, bei Bedarf fyyd.de. Eine RSS-Feed-URL geht auch.</p>
     <div id="results"></div>`;
   const q = $('#q');
   q.oninput = () => {
@@ -731,6 +731,43 @@ function viewSearch() {
   q.onkeydown = (e) => e.key === 'Enter' && (q.blur(), doSearch(q.value.trim()));
   if (lastQuery) doSearch(lastQuery);
   else if (!isIOS) q.focus();
+}
+
+// Two directories, both searchable straight from the browser: Apple first, fyyd.de if Apple fails or finds
+// nothing. (Not via the Worker: Apple throttles requests from Cloudflare's shared addresses.)
+async function searchApple(term) {
+  const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=30&term=${encodeURIComponent(term)}`, {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error(`Status ${r.status}`);
+  const { results = [] } = await r.json();
+  return results
+    .filter((p) => p.feedUrl)
+    .map((p) => ({ feedUrl: p.feedUrl, title: p.collectionName, author: p.artistName, thumb: p.artworkUrl100, artwork: p.artworkUrl600 || p.artworkUrl100 }));
+}
+
+async function searchFyyd(term) {
+  const r = await fetch(`https://api.fyyd.de/0.2/search/podcast?title=${encodeURIComponent(term)}&count=30`, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`Status ${r.status}`);
+  const { data = [] } = await r.json();
+  return data
+    .filter((p) => p.xmlURL)
+    .map((p) => ({ feedUrl: p.xmlURL, title: p.title, author: p.author, thumb: p.smallImageURL || p.imgURL, artwork: p.imgURL }));
+}
+
+async function searchDirectories(term) {
+  const errors = [];
+  for (const source of [searchApple, searchFyyd]) {
+    try {
+      const list = await source(term);
+      if (list.length) return list;
+    } catch (e) {
+      const name = source === searchApple ? 'Apple' : 'fyyd';
+      errors.push(`${name}: ${e.name === 'TimeoutError' ? 'keine Antwort' : e.message}`);
+    }
+  }
+  if (errors.length === 2) throw new Error(errors.join(' · '));
+  return [];
 }
 
 async function doSearch(term) {
@@ -746,23 +783,21 @@ async function doSearch(term) {
   if (!navigator.onLine) return (box.innerHTML = '<p>Offline: Suchen geht gerade nicht.</p>');
   box.innerHTML = loading();
   try {
-    // Apple's search allows direct browser access, and throttles requests that come via Cloudflare.
-    const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=30&term=${encodeURIComponent(term)}`);
-    const { results = [] } = await r.json();
+    const list = await searchDirectories(term);
     if (term !== lastQuery) return;
-    const list = results.filter((p) => p.feedUrl);
-    for (const p of list) metaHints.set(p.feedUrl, { title: p.collectionName, author: p.artistName, artwork: p.artworkUrl600 || p.artworkUrl100 });
+    for (const p of list) metaHints.set(p.feedUrl, { title: p.title, author: p.author, artwork: p.artwork });
     box.innerHTML = list.length
       ? `<ul class="list">${list
           .map(
-            (p) => `<li><button type="button" class="raw-bare pod" data-feed="${esc(p.feedUrl)}">${art(p.artworkUrl100)}
-              <span><b>${esc(p.collectionName)}</b><span class="raw-meta">${esc(p.artistName)}${state.subs[p.feedUrl] ? ' · abonniert' : ''}</span></span></button></li>`
+            (p) => `<li><button type="button" class="raw-bare pod" data-feed="${esc(p.feedUrl)}">${art(p.thumb)}
+              <span><b>${esc(p.title)}</b><span class="raw-meta">${esc(p.author || '')}${state.subs[p.feedUrl] ? ' · abonniert' : ''}</span></span></button></li>`
           )
           .join('')}</ul>`
       : '<p>Nichts gefunden.</p>';
     box.querySelectorAll('[data-feed]').forEach((b) => (b.onclick = () => openPodcast(b.dataset.feed)));
-  } catch {
-    box.innerHTML = '<p>Die Suche ist fehlgeschlagen.</p>';
+  } catch (e) {
+    if (term !== lastQuery) return;
+    box.innerHTML = `<p>Die Suche ist fehlgeschlagen.</p><p class="raw-meta">${esc(e.message)}</p>`;
   }
 }
 

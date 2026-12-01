@@ -33,7 +33,7 @@ Lokal läuft die App weiter mit `node server.js` (ohne Schlüssel, der lokale Se
 
 ## Funktionen
 
-- Suche im Apple-Podcast-Verzeichnis oder direkte RSS-URL
+- Suche im Apple-Podcast-Verzeichnis (Ersatz: fyyd.de) oder direkte RSS-URL
 - „Neu“: alle ungehörten Folgen aller Abos, die neueste zuerst; mit „Fertig“ verschwindet eine Folge (Rückgängig im Hinweis)
 - Abos, Warteschlange
 - Player: ±15/30 s, Geschwindigkeit, Sleep-Timer, Shownotes
