@@ -1,6 +1,6 @@
 // App-shell cache so the app opens instantly / offline. Feeds are network-first with cache fallback.
 // Audio is never routed through here (iOS needs native Range requests for streaming).
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png',
   './raw/css/tokens.css', './raw/css/fonts.css', './raw/css/bundle.css',
@@ -43,8 +43,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
+  // cache: 'no-cache' revalidates with the server (GitHub Pages lets files be cached for 10 minutes),
+  // so an update reaches the phone on the next start instead of up to 10 minutes later.
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((r) => {
         if (r.ok) {
           const copy = r.clone();
