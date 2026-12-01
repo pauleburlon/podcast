@@ -127,6 +127,7 @@ async function serveStatic(res, pathname) {
 http
   .createServer((req, res) => {
     const u = new URL(req.url, `http://${req.headers.host}`);
+    if (u.pathname === '/api/ping') return send(res, 204, '');
     if (u.pathname === '/api/media') return proxyMedia(req, res, u.searchParams.get('url') || '');
     if (u.pathname === '/api/feed') return proxyFeed(res, u.searchParams.get('url') || '');
     if (u.pathname === '/api/search') return proxySearch(res, (u.searchParams.get('q') || '').trim());

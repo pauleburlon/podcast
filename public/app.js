@@ -743,7 +743,8 @@ async function doSearch(term) {
   if (!navigator.onLine) return (box.innerHTML = '<p>Offline: Suchen geht gerade nicht.</p>');
   box.innerHTML = loading();
   try {
-    const r = await api(`/api/search?q=${encodeURIComponent(term)}`);
+    // Apple's search allows direct browser access, and throttles requests that come via Cloudflare.
+    const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=30&term=${encodeURIComponent(term)}`);
     const { results = [] } = await r.json();
     if (term !== lastQuery) return;
     const list = results.filter((p) => p.feedUrl);
@@ -835,6 +836,7 @@ function viewQueue() {
 // Asked once per device: the key that lets the app use its Cloudflare Worker.
 function viewKey() {
   setHeader('Zugang');
+  document.querySelectorAll('.tabs a').forEach((a) => a.removeAttribute('aria-current'));
   view.innerHTML = `
     <p>Gib einmal den Zugangsschlüssel ein. Danach merkt sich die App ihn auf diesem Gerät.</p>
     <input id="keyInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Zugangsschlüssel" placeholder="Zugangsschlüssel" style="width:100%">
@@ -846,7 +848,7 @@ function viewKey() {
     localStorage.setItem(KEY_STORE, key);
     $('#keyMsg').textContent = 'Prüfe …';
     try {
-      const r = await api('/api/search?q=test');
+      const r = await api('/api/ping');
       if (!r.ok) throw new Error(String(r.status));
       location.hash = '#/library';
       scheduleSync();

@@ -47,6 +47,11 @@ export default {
 
     const url = new URL(req.url);
 
+    // Lets the app check a key without fetching anything.
+    if (url.pathname === '/api/ping') return new Response(null, { status: 204, headers: cors(req) });
+
+    // Kept as a fallback; the app queries Apple's search directly, because Apple throttles
+    // requests coming from Cloudflare's shared addresses.
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) return text(req, 400, 'q fehlt');
