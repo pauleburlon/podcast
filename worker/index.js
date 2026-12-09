@@ -30,6 +30,25 @@ function sameKey(a, b) {
   return diff === 0;
 }
 
+// The network a request comes from: the IPv4 address, or the /64 prefix of an IPv6 address
+// (an iPhone changes the rest of its IPv6 address now and then, the prefix stays per network).
+function networkOf(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
+// The app only compares this value with the one it saw in your home WLAN, so it gets a salted hash
+// instead of your address.
+async function networkId(ip, salt) {
+  const data = new TextEncoder().encode(`${salt}|${networkOf(ip)}`);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return [...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function targetUrl(raw) {
   try {
     const u = new URL(raw);
@@ -50,6 +69,14 @@ export default {
     // Lets the app check a key without fetching anything.
     if (url.pathname === '/api/ping') return new Response(null, { status: 204, headers: cors(req) });
 
+    // Which network the phone is on, so automatic downloads can wait for the home WLAN.
+    if (url.pathname === '/api/net') {
+      const net = await networkId(req.headers.get('CF-Connecting-IP') || '', env.ACCESS_KEY);
+      return new Response(JSON.stringify({ net }), {
+        headers: { ...cors(req), 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      });
+    }
+
     // Kept as a fallback; the app queries Apple's search directly, because Apple throttles
     // requests coming from Cloudflare's shared addresses.
     if (url.pathname === '/api/search') {
@@ -63,10 +90,13 @@ export default {
       const target = targetUrl(url.searchParams.get('url') || '');
       if (!target) return text(req, 400, 'Ungültige URL');
       const isFeed = url.pathname === '/api/feed';
+      // v=2, v=3: the extra copies for the ad search. Ad servers pick spots per listener (address and
+      // User-Agent), so a different User-Agent gets different spots.
+      const copy = Number(url.searchParams.get('v')) || 1;
       let r;
       try {
         r = await fetch(target, {
-          headers: { 'User-Agent': UA, Accept: isFeed ? 'application/rss+xml, application/xml, text/xml, */*' : '*/*' },
+          headers: { 'User-Agent': copy > 1 ? `${UA} copy-${copy}` : UA, Accept: isFeed ? 'application/rss+xml, application/xml, text/xml, */*' : '*/*' },
           redirect: 'follow',
         });
       } catch (e) {

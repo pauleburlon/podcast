@@ -6,6 +6,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
@@ -60,12 +61,15 @@ async function safeFetch(url, opts = {}, hops = 8) {
 
 // Streams an audio file (or artwork) through the server, because most podcast
 // CDNs don't send CORS headers and the browser can't fetch() them directly.
-async function proxyMedia(req, res, mediaUrl) {
+// copy 2 and 3 are the extra copies for the ad search: ad servers pick spots per listener
+// (address and User-Agent), so a different User-Agent gets different spots.
+async function proxyMedia(req, res, mediaUrl, copy = 1) {
   if (!isAllowedUrl(mediaUrl)) return send(res, 400, 'Ungültige URL');
   const ctrl = new AbortController();
   res.on('close', () => ctrl.abort());
   try {
-    const r = await safeFetch(mediaUrl, { headers: { 'User-Agent': 'PodcastWebApp/1.0' }, signal: ctrl.signal });
+    const ua = copy > 1 ? `PodcastWebApp/1.0 copy-${copy}` : 'PodcastWebApp/1.0';
+    const r = await safeFetch(mediaUrl, { headers: { 'User-Agent': ua }, signal: ctrl.signal });
     if (!r.ok || !r.body) return send(res, 502, `Server antwortet mit ${r.status}`);
     const headers = { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Cache-Control': 'no-store' };
     if (r.headers.get('content-length')) headers['Content-Length'] = r.headers.get('content-length');
@@ -128,7 +132,12 @@ http
   .createServer((req, res) => {
     const u = new URL(req.url, `http://${req.headers.host}`);
     if (u.pathname === '/api/ping') return send(res, 204, '');
-    if (u.pathname === '/api/media') return proxyMedia(req, res, u.searchParams.get('url') || '');
+    if (u.pathname === '/api/net') {
+      // Same idea as the Worker: a hash of the address the request comes from, never the address itself.
+      const net = createHash('sha256').update(`local|${req.socket.remoteAddress || ''}`).digest('hex').slice(0, 16);
+      return send(res, 200, JSON.stringify({ net }), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    }
+    if (u.pathname === '/api/media') return proxyMedia(req, res, u.searchParams.get('url') || '', Number(u.searchParams.get('v')) || 1);
     if (u.pathname === '/api/feed') return proxyFeed(res, u.searchParams.get('url') || '');
     if (u.pathname === '/api/search') return proxySearch(res, (u.searchParams.get('q') || '').trim());
     return serveStatic(res, u.pathname);

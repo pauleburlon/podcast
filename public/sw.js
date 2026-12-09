@@ -1,8 +1,8 @@
 // App-shell cache so the app opens instantly / offline. Feeds are network-first with cache fallback.
 // Audio is never routed through here (iOS needs native Range requests for streaming).
-const VERSION = 'v9';
+const VERSION = 'v10';
 const SHELL = [
-  './', './index.html', './style.css', './app.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png',
+  './', './index.html', './style.css', './app.js', './ads.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png',
   './raw/css/tokens.css', './raw/css/fonts.css', './raw/css/bundle.css',
   './raw/fonts/Charter-Regular.woff2', './raw/fonts/Charter-Bold.woff2', './raw/fonts/Charter-Italic.woff2', './raw/fonts/RawSupplement-Regular.woff2',
 ];
@@ -26,7 +26,8 @@ self.addEventListener('fetch', (e) => {
   const isApi = url.pathname.startsWith('/api/') && (url.origin === location.origin || url.hostname.endsWith('.workers.dev'));
   if (url.origin !== location.origin && !isApi) return;
   // Downloads are large and stored in IndexedDB by the app — never cache them here.
-  if (url.pathname.startsWith('/api/media')) return;
+  // The network check must never come from a cache either: it would claim you are at home.
+  if (url.pathname.startsWith('/api/media') || url.pathname.startsWith('/api/net')) return;
 
   if (isApi) {
     e.respondWith(

@@ -37,12 +37,21 @@ Lokal läuft die App weiter mit `node server.js` (ohne Schlüssel, der lokale Se
 - „Neu“: alle ungehörten Folgen aller Abos, die neueste zuerst; mit „Fertig“ verschwindet eine Folge (Rückgängig im Hinweis)
 - Abos, Warteschlange
 - Player: ±15/30 s, Geschwindigkeit, Sleep-Timer, Shownotes
-- Sperrbildschirm-/Kontrollzentrum-/AirPods-Steuerung (Media Session API)
+- Sperrbildschirm-/Kontrollzentrum-/AirPods-Steuerung (Media Session API). iOS friert eine pausierte Home-Bildschirm-App
+  im Hintergrund nach wenigen Sekunden ein, dann täte die Play-Taste nichts. Deshalb hält ein unhörbarer Web-Audio-Ton
+  die App nach einer Pause 30 Minuten wach (`AWAKE_AFTER_PAUSE`); danach übernimmt iOS Play/Pause selbst.
 - Fortschritt pro Folge wird gespeichert und fortgesetzt
 - Downloads für offline: Folge mit „Laden“ aufs Gerät holen (IndexedDB), Tab „Downloads“ mit Speicherbelegung,
   „Gehörte löschen“ und automatischem Löschen nach dem Hören
 - Die 5 neuesten ungehörten Folgen werden automatisch geladen (eine nach der anderen, nur bei offener App);
   gehörte oder nachgerückte automatische Downloads werden wieder gelöscht
+- Automatisch geladen wird nur im Heim-WLAN: Safari verrät einer Web-App nicht, ob sie über WLAN oder Mobilfunk
+  läuft. Deshalb merkt sich die App das Netz, das man im Tab „Downloads“ als Heim-WLAN festlegt (`/api/net` liefert
+  einen anonymen Hash der Adresse bzw. des IPv6-/64-Präfixes). Ändert der Anbieter die Adresse, dort neu festlegen.
+- Eingefügte Werbung überspringen (`public/ads.js`): Im Heim-WLAN holt die App jede geladene Folge ein- bis zweimal
+  neu (`/api/media?…&v=2`/`v=3`, mit anderem User-Agent) und vergleicht die MP3-Frames. Hoster wie Podigee setzen
+  pro Hörer andere Spots ein; was sich unterscheidet, ist Werbung und wird nur beim Abspielen der geladenen Datei
+  übersprungen („Anhören“ im Hinweis spielt sie doch). Gesprochene Werbung der Moderatoren bleibt.
 
 ## Stil
 
@@ -55,4 +64,5 @@ Die Oberfläche nutzt das Designsystem **Raw** (Charter, Browserfarben, eckig, k
 
 - `server.js` – liefert die App aus und leitet Suche, RSS-Feeds und Downloads weiter (Feeds und Audio-CDNs haben meist kein CORS)
 - `public/app.js` – die gesamte App-Logik
+- `public/ads.js` – Werbesuche: MP3-Frames zweier Kopien vergleichen
 - `public/sw.js` – Service Worker (App-Shell-Cache)

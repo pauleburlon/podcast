@@ -1,4 +1,6 @@
 // Podcasts — PWA, no build step, no dependencies. Styled with Raw.
+import { hashStream, differences, mergeRanges } from './ads.js';
+
 const $ = (s) => document.querySelector(s);
 const audio = $('#audio');
 const view = $('#view');
@@ -6,7 +8,11 @@ const view = $('#view');
 // ---------- persistent state ----------
 const STORE_KEY = 'pod.state.v1';
 const state = Object.assign(
-  { subs: {}, progress: {}, current: null, queue: [], speed: 1, autoDelete: false, autoDownload: true, noAuto: [] },
+  {
+    subs: {}, progress: {}, current: null, queue: [], speed: 1, autoDelete: false, autoDownload: true, noAuto: [],
+    wifiOnly: true, homeNets: [], // automatic downloads only in a network you marked as your home WLAN
+    adScan: true, ads: {}, // ad search: id -> [[start, end], ...] in seconds of the downloaded file
+  },
   JSON.parse(localStorage.getItem(STORE_KEY) || '{}')
 );
 const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -141,7 +147,7 @@ const active = new Map(); // id -> {ep, ctrl, got, total, auto, waiting}
 function register(rec) {
   const a = rec.audio instanceof Blob ? rec.audio : new Blob([rec.audio], { type: rec.type });
   const p = rec.art ? (rec.art instanceof Blob ? rec.art : new Blob([rec.art], { type: rec.artType })) : null;
-  downloads.set(rec.id, { ep: rec.ep, size: rec.size, at: rec.at, auto: !!rec.auto, url: URL.createObjectURL(a), artUrl: p ? URL.createObjectURL(p) : '' });
+  downloads.set(rec.id, { ep: rec.ep, size: rec.size, at: rec.at, auto: !!rec.auto, blob: a, url: URL.createObjectURL(a), artUrl: p ? URL.createObjectURL(p) : '' });
 }
 
 async function initDownloads() {
@@ -150,6 +156,9 @@ async function initDownloads() {
   } catch (e) {
     console.warn('Downloads nicht lesbar', e);
   }
+  // Ad positions belong to one downloaded file; drop those whose file is gone.
+  for (const id of Object.keys(state.ads)) if (!downloads.has(id)) delete state.ads[id];
+  save();
 }
 
 // Some WebKit versions refuse Blobs in IndexedDB; fall back to ArrayBuffers there.
@@ -186,6 +195,7 @@ function startDownload(ep, { auto = false } = {}) {
   if (downloads.has(ep.id) || active.has(ep.id)) return;
   if (!navigator.onLine) return auto ? undefined : toast('Offline: Laden geht gerade nicht.');
   const job = { ep: slim(ep), ctrl: new AbortController(), got: 0, total: 0, auto, waiting: true };
+  if (!auto) scanCtrl?.abort(); // your download comes first; the ad search resumes afterwards
   active.set(ep.id, job);
   if (auto) waiting.push(job);
   else waiting.unshift(job);
@@ -211,15 +221,30 @@ function rememberNoAuto(id) {
   save();
 }
 
+// When no download is waiting, the same line searches downloaded episodes for ads, one at a time.
 async function pump() {
   if (pumping) return;
   pumping = true;
-  while (waiting.length) {
-    const job = waiting.shift();
-    job.waiting = false;
-    await runDownload(job);
+  try {
+    for (;;) {
+      if (waiting.length) {
+        const job = waiting[0];
+        if (job.auto && !(await atHome())) {
+          // Not (or no longer) in the home WLAN: automatic downloads wait for the next time.
+          for (const j of [...waiting]) if (j.auto) cancelDownload(j.ep.id, { byUser: false });
+          continue;
+        }
+        if (waiting[0] !== job) continue;
+        waiting.shift();
+        job.waiting = false;
+        await runDownload(job);
+        continue;
+      }
+      if (!(await scanNext())) break;
+    }
+  } finally {
+    pumping = false;
   }
-  pumping = false;
 }
 
 async function runDownload(job) {
@@ -253,6 +278,8 @@ async function runDownload(job) {
       }
     }
     const rec = await storeRecord({ id: ep.id, ep, audio: audioBlob, art: artBlob, size: audioBlob.size, at: Date.now(), auto: job.auto });
+    delete state.ads[ep.id];
+    save();
     register(rec);
     if (state.current?.id === ep.id && audio.paused) useLocalFile(false);
     if (!job.auto) toast('Geladen. Die Folge läuft jetzt auch offline.');
@@ -271,8 +298,11 @@ async function deleteDownload(id, { byUser = false } = {}) {
   const d = downloads.get(id);
   if (!d) return;
   if (byUser && d.auto && !state.progress[id]?.played) rememberNoAuto(id);
+  if (d.scanning) scanCtrl?.abort();
   await idb('readwrite', (s) => s.delete(id));
   downloads.delete(id);
+  delete state.ads[id];
+  save();
   // If it is playing from the file, switch to streaming at the same position.
   if (state.current?.id === id && audio.src === d.url) {
     const wasPlaying = !audio.paused;
@@ -285,6 +315,92 @@ async function deleteDownload(id, { byUser = false } = {}) {
   if (d.artUrl) URL.revokeObjectURL(d.artUrl);
   refreshEp(id);
   if (location.hash.startsWith('#/downloads')) route();
+}
+
+// ---------- home WLAN ----------
+// Safari doesn't tell a web app whether it is on WLAN or mobile data. So the app remembers the network
+// you said is your home WLAN (/api/net answers with an anonymous ID of the network a request comes from)
+// and only downloads automatically there.
+let net = { id: null, at: 0 };
+async function networkId() {
+  if (!navigator.onLine) return null;
+  if (Date.now() - net.at < 60000) return net.id;
+  let id = null;
+  try {
+    const r = await api('/api/net', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (r.ok) id = (await r.json()).net || null;
+  } catch {}
+  net = { id, at: Date.now() };
+  return id;
+}
+async function atHome() {
+  if (!state.wifiOnly) return navigator.onLine;
+  const id = await networkId();
+  return !!id && state.homeNets.includes(id);
+}
+async function markHomeNet() {
+  net.at = 0;
+  const id = await networkId();
+  if (!id) return toast('Das Netz ließ sich nicht erkennen. Bist du online?');
+  // A few, because the address of a home connection changes now and then.
+  state.homeNets = [...state.homeNets.filter((n) => n !== id), id].slice(-10);
+  save();
+  toast('Gemerkt. In diesem WLAN wird automatisch geladen.');
+  if (location.hash.startsWith('#/downloads')) route();
+  scheduleSync();
+}
+
+// ---------- ad search ----------
+// Every downloaded episode is fetched once or twice more in the home WLAN and compared with the file
+// on the device (ads.js). What differs is ad spots the host stitched in; playback jumps over them.
+let scanCtrl = null;
+const scanFailed = new Map(); // id -> time of the last failed search, so a broken one isn't retried at once
+const adTotal = (ads) => ads.reduce((sum, [s, e]) => sum + e - s, 0);
+
+async function scanNext() {
+  if (!state.adScan || !navigator.onLine) return false;
+  const todo = [...downloads]
+    .filter(([id, d]) => !d.scanning && !state.ads[id] && !state.progress[id]?.played && Date.now() - (scanFailed.get(id) || 0) > 15 * 60000)
+    .sort(([a, x], [b, y]) => (b === state.current?.id) - (a === state.current?.id) || byDateDesc(x.ep, y.ep));
+  if (!todo.length || !(await atHome())) return false;
+  await scanAds(...todo[0]);
+  return true;
+}
+
+async function scanAds(id, d) {
+  const ctrl = (scanCtrl = new AbortController());
+  d.scanning = true;
+  refreshEp(id);
+  try {
+    const mine = await hashStream(d.blob.stream());
+    const found = [];
+    // Not MP3 (or no frames found): nothing to compare, the episode counts as searched.
+    for (const copy of mine.hashes.length >= 100 ? [2, 3] : []) {
+      const r = await api(`/api/media?url=${encodeURIComponent(d.ep.audio)}&v=${copy}`, { signal: ctrl.signal });
+      if (!r.ok) throw new Error(await r.text());
+      const other = await hashStream(r.body);
+      // An error page instead of audio: try again later rather than call the episode ad-free.
+      if (other.hashes.length < 100) throw new Error('Die Vergleichskopie ist kein MP3');
+      const diff = differences(mine, other);
+      if (!diff) break; // the copies don't line up (re-encoded audio): no comparison possible
+      found.push(diff);
+      // A spot can be the same in both copies; a third copy catches most of those. If the second copy
+      // matched completely, this podcast inserts nothing, and a third one isn't worth the data.
+      if (!diff.length) break;
+    }
+    if (!downloads.has(id)) return;
+    state.ads[id] = mergeRanges(...found);
+    save();
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      console.warn('Werbesuche fehlgeschlagen', e);
+      scanFailed.set(id, Date.now());
+    }
+  } finally {
+    d.scanning = false;
+    if (scanCtrl === ctrl) scanCtrl = null;
+    refreshEp(id);
+  }
 }
 
 // ---------- feeds ----------
@@ -381,18 +497,20 @@ async function syncAutoDownloads() {
   // Heard automatic downloads go first; this needs no network.
   for (const [id, d] of downloads)
     if (d.auto && state.progress[id]?.played && !(state.current?.id === id && !audio.paused)) await deleteDownload(id);
-  if (!state.autoDownload || !navigator.onLine || !Object.keys(state.subs).length) return;
-  const { episodes, failed } = await loadInbox();
+  if (!state.autoDownload || !navigator.onLine || !Object.keys(state.subs).length) return pump(); // ad search still runs
+  const [home, { episodes, failed }] = await Promise.all([atHome(), loadInbox()]);
   const want = episodes.filter((e) => !state.noAuto.includes(e.id)).slice(0, AUTO_COUNT);
   const wantIds = new Set(want.map((e) => e.id));
-  for (const e of want) startDownload(e, { auto: true });
+  if (home) for (const e of want) startDownload(e, { auto: true });
+  pump();
   // Waiting line: your own downloads first, then automatic ones newest first.
   const rank = new Map(want.map((e, i) => [e.id, i]));
   waiting.sort((a, b) => a.auto - b.auto || (a.auto ? (rank.get(a.ep.id) ?? 99) - (rank.get(b.ep.id) ?? 99) : 0));
   // Cancel queued automatic downloads that are no longer among the newest.
   for (const job of [...waiting]) if (job.auto && !wantIds.has(job.ep.id)) cancelDownload(job.ep.id, { byUser: false });
   // Only prune when every feed loaded; otherwise "not in the newest five" may just mean "feed missing".
-  if (failed) return;
+  // And only in the home WLAN: away from it the newer episodes can't come in, so keep the older ones.
+  if (failed || !home) return;
   for (const [id, d] of downloads)
     if (d.auto && !wantIds.has(id) && state.current?.id !== id) await deleteDownload(id);
 }
@@ -409,11 +527,14 @@ function epItem(ep, { showPodcast = false } = {}) {
   const isCur = state.current?.id === ep.id;
   const started = p && !p.played && p.t > 5;
   const pct = started && p.d ? Math.min(100, (p.t / p.d) * 100) : 0;
+  const ads = downloads.has(ep.id) && state.ads[ep.id];
   const meta = [
     showPodcast && ep.podcastTitle,
     fmtDate(ep.pubDate),
     p?.played ? 'gehört' : started && p.d ? `noch ${fmtDur(p.d - p.t)}` : fmtDur(ep.duration),
     downloads.get(ep.id)?.auto && 'automatisch geladen',
+    downloads.get(ep.id)?.scanning && 'sucht Werbung …',
+    ads?.length && `überspringt ${fmtTime(adTotal(ads))} Werbung`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -651,8 +772,8 @@ async function viewNew() {
   view.innerHTML =
     offlineNote() +
     `<p class="raw-meta"><span id="newCount">${eps.length}</span> ungehörte Folgen, die neueste zuerst.${
-      state.autoDownload ? ` Die neuesten ${AUTO_COUNT} werden automatisch geladen.` : ''
-    }</p>` +
+      state.autoDownload ? ` Die neuesten ${AUTO_COUNT} werden ${state.wifiOnly ? 'im Heim-WLAN ' : ''}automatisch geladen.` : ''
+    }${state.autoDownload && state.wifiOnly && !state.homeNets.length ? ' <a href="#/downloads">Heim-WLAN festlegen</a>' : ''}</p>` +
     (failed ? `<p class="raw-meta">${failed} Feed(s) ließen sich nicht laden.</p>` : '') +
     (eps.length
       ? `<ul class="list" id="newList">${eps.slice(0, PAGE).map((e) => epItem(e, { showPodcast: true })).join('')}</ul>` +
@@ -680,7 +801,22 @@ async function viewDownloads() {
     const est = await navigator.storage?.estimate?.();
     if (est?.quota) usage = ` · ${fmtBytes(est.usage)} von ${fmtBytes(est.quota)} Speicher belegt`;
   } catch {}
+  const netId = state.wifiOnly && navigator.onLine ? await networkId() : null;
   if (!location.hash.startsWith('#/downloads')) return;
+  const home = !!netId && state.homeNets.includes(netId);
+  const netNote = !state.wifiOnly
+    ? ''
+    : !navigator.onLine
+      ? ''
+      : !netId
+        ? '<p class="raw-meta">Das Netz ließ sich gerade nicht erkennen.</p>'
+        : home
+          ? '<p class="raw-meta">Du bist gerade in deinem Heim-WLAN.</p>'
+          : `<p class="raw-meta">${
+              state.homeNets.length
+                ? 'Dieses Netz kennt die App nicht. Bist du zu Hause, hat dein Anschluss eine neue Adresse bekommen.'
+                : 'Noch kein Heim-WLAN festgelegt. Tippe hier, während dein iPhone zu Hause im WLAN ist (nicht über Mobilfunk).'
+            }</p><p><button type="button" class="raw-tap" id="homeNet">Das ist mein Heim-WLAN</button></p>`;
   const anyPlayed = items.some((d) => state.progress[d.ep.id]?.played);
   view.innerHTML = `
     ${offlineNote()}
@@ -688,6 +824,10 @@ async function viewDownloads() {
     <label class="check"><input type="checkbox" class="raw-check" id="autoDl" ${state.autoDownload ? 'checked' : ''}> Die ${AUTO_COUNT} neuesten ungehörten Folgen automatisch laden</label>
     <label class="check"><input type="checkbox" class="raw-check" id="autoDel" ${state.autoDelete ? 'checked' : ''}> Selbst geladene Folgen nach dem Hören löschen</label>
     <p class="raw-meta">Automatisch geladene Folgen verschwinden von selbst, sobald sie gehört sind oder neuere nachrücken.</p>
+    <label class="check"><input type="checkbox" class="raw-check" id="wifiOnly" ${state.wifiOnly ? 'checked' : ''}> Automatisch nur im Heim-WLAN laden</label>
+    ${netNote}
+    <label class="check"><input type="checkbox" class="raw-check" id="adScan" ${state.adScan ? 'checked' : ''}> Eingefügte Werbung überspringen</label>
+    <p class="raw-meta">Im Heim-WLAN holt die App jede geladene Folge ein- bis zweimal neu und vergleicht die Kopien. Viele Podcasts setzen bei jedem Abruf andere Werbespots ein; was sich unterscheidet, ist Werbung und wird beim Abspielen übersprungen. Werbung, die die Moderatoren selbst sprechen, bleibt drin.</p>
     ${anyPlayed ? '<p><button type="button" class="raw-tap" id="delPlayed">Gehörte löschen</button></p>' : ''}
     ${running.length ? `<p class="label">Wird geladen</p><ul class="list">${running.map((j) => epItem(j.ep, { showPodcast: true })).join('')}</ul>` : ''}
     ${
@@ -707,6 +847,20 @@ async function viewDownloads() {
     state.autoDelete = e.target.checked;
     save();
   };
+  $('#wifiOnly').onchange = (e) => {
+    state.wifiOnly = e.target.checked;
+    save();
+    route();
+    scheduleSync();
+  };
+  $('#adScan').onchange = (e) => {
+    state.adScan = e.target.checked;
+    save();
+    if (state.adScan) pump();
+    else scanCtrl?.abort();
+  };
+  const homeBtn = $('#homeNet');
+  if (homeBtn) homeBtn.onclick = markHomeNet;
   const del = $('#delPlayed');
   if (del)
     del.onclick = async () => {
@@ -923,7 +1077,7 @@ window.addEventListener('hashchange', () => {
 // Going on- or offline re-renders the page for the offline note, but never while you are typing:
 // rebuilding the page would throw away the text field and the keyboard.
 const typing = () => document.activeElement?.matches?.('#view input, #view textarea');
-window.addEventListener('online', () => (typing() || route(), scheduleSync()));
+window.addEventListener('online', () => ((net.at = 0), typing() || route(), scheduleSync()));
 window.addEventListener('offline', () => typing() || route());
 $('#backBtn').onclick = (e) => {
   e.preventDefault();
@@ -961,14 +1115,70 @@ function useLocalFile(play) {
   return true;
 }
 
+// ---------- staying awake while paused ----------
+// iOS freezes a home-screen web app a few seconds after its audio pauses in the background. Play on the
+// lock screen or on AirPods then calls code that isn't running, and nothing happens. So during a pause an
+// inaudible Web Audio tone keeps the page awake for a while. Web Audio doesn't appear on the lock screen,
+// which keeps showing the paused episode with its play button. After that the page may sleep, and play and
+// pause go back to iOS, which then drives the <audio> element itself.
+const AWAKE_AFTER_PAUSE = 30 * 60000;
+let keeper = null; // AudioContext
+let keeperTimer = null;
+
+// Starts or resumes the tone. iOS only allows that from a tap, so every play button calls it.
+function keepAwake() {
+  clearTimeout(keeperTimer);
+  try {
+    if (!keeper) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      keeper = new Ctx();
+      const tone = keeper.createOscillator();
+      const level = keeper.createGain();
+      tone.frequency.value = 20; // below hearing, and at −80 dB on top
+      level.gain.value = 0.0001;
+      tone.connect(level);
+      level.connect(keeper.destination);
+      tone.start();
+    }
+    if (keeper.state !== 'running') keeper.resume().catch(() => {});
+  } catch {}
+}
+
+function sleepLater() {
+  clearTimeout(keeperTimer);
+  if (keeper) keeperTimer = setTimeout(letSleep, AWAKE_AFTER_PAUSE);
+}
+
+function letSleep() {
+  clearTimeout(keeperTimer);
+  keeper?.close().catch(() => {});
+  keeper = null;
+  setPlayHandlers(false);
+}
+
+// Play from any button: in the app, on the lock screen, on AirPods.
+function resumePlayback() {
+  if (!state.current || !audio.src) return;
+  keepAwake();
+  if (useLocalFile(true)) return;
+  // After a long pause a stream's connection may be gone and the element stuck in an error: load it anew.
+  if (audio.error) {
+    pendingSeek = audio.currentTime > 0 ? audio.currentTime : state.progress[state.current.id]?.t || 0;
+    audio.src = downloads.get(state.current.id)?.url || state.current.audio;
+    audio.playbackRate = audio.defaultPlaybackRate = state.speed;
+  }
+  audio.play().catch(() => {});
+}
+
 function playEpisode(ep) {
   if (state.current?.id === ep.id && audio.src) {
-    if (audio.paused && useLocalFile(true)) return;
-    audio.paused ? audio.play() : audio.pause();
+    audio.paused ? resumePlayback() : audio.pause();
     return;
   }
   if (!navigator.onLine && !downloads.has(ep.id)) return toast('Offline: Diese Folge ist nicht geladen.');
   state.queue = state.queue.filter((q) => q.id !== ep.id);
+  keepAwake();
   loadEpisode(ep, true);
 }
 
@@ -986,9 +1196,31 @@ function saveProgress() {
   save();
 }
 
+// Ad positions are those of the downloaded file; a stream gets other spots, so only the file skips.
+let adHeard = null; // the ad you chose to hear after all
+function skipAds() {
+  const id = state.current.id;
+  const d = downloads.get(id);
+  const ads = state.ads[id];
+  // Only while playing: a saved position inside an ad is skipped once you press play, not on start-up.
+  if (!d || !ads?.length || audio.src !== d.url || audio.paused) return;
+  const t = audio.currentTime;
+  const ad = ads.find(([s, e]) => t >= s - 0.25 && t < e - 0.5);
+  if (!ad || adHeard === `${id}@${ad[0]}`) return;
+  audio.currentTime = ad[1];
+  toast(`Werbung übersprungen (${fmtTime(ad[1] - ad[0])})`, {
+    label: 'Anhören',
+    fn: () => {
+      adHeard = `${id}@${ad[0]}`;
+      audio.currentTime = ad[0];
+    },
+  });
+}
+
 let lastSave = 0;
 audio.addEventListener('timeupdate', () => {
   if (!state.current || pendingSeek) return;
+  skipAds();
   updateProgressUI();
   if (Date.now() - lastSave > 5000) {
     lastSave = Date.now();
@@ -999,16 +1231,24 @@ audio.addEventListener('timeupdate', () => {
 audio.addEventListener('pause', () => {
   saveProgress();
   updatePlayButtons();
+  sleepLater();
 });
-audio.addEventListener('play', updatePlayButtons);
+// Also when iOS started the element itself (lock screen while the page slept): take the buttons back.
+audio.addEventListener('play', () => {
+  updatePlayButtons();
+  keepAwake();
+  setPlayHandlers(true);
+});
 audio.addEventListener('ended', () => {
   const ep = state.current;
   if (ep) {
     state.progress[ep.id] = { t: 0, d: audio.duration, played: true };
     save();
   }
-  if (sleepMode === 'end') setSleep('off');
-  else playNext();
+  if (sleepMode === 'end') {
+    setSleep('off');
+    letSleep();
+  } else playNext();
   if (ep) {
     removeFromNew(ep.id);
     const d = downloads.get(ep.id);
@@ -1022,7 +1262,10 @@ function playNext() {
   const next = state.queue.shift();
   save();
   if (next) loadEpisode(next, true);
-  else updatePlayButtons();
+  else {
+    updatePlayButtons();
+    letSleep(); // nothing left to resume
+  }
 }
 
 function skip(sec) {
@@ -1060,10 +1303,7 @@ function updatePlayerUI() {
   updateProgressUI();
 }
 
-const togglePlay = () => {
-  if (audio.paused && useLocalFile(true)) return;
-  audio.paused ? audio.play() : audio.pause();
-};
+const togglePlay = () => (audio.paused ? resumePlayback() : audio.pause());
 $('#miniPlay').onclick = togglePlay;
 $('#play').onclick = togglePlay;
 $('#back15').onclick = () => skip(-15);
@@ -1108,7 +1348,8 @@ const SLEEP = ['off', 15, 30, 60, 'end'];
 function setSleep(mode) {
   sleepMode = mode;
   clearTimeout(sleepTimer);
-  if (typeof mode === 'number') sleepTimer = setTimeout(() => (audio.pause(), setSleep('off')), mode * 60000);
+  // Asleep: no need to keep the page awake for the lock screen.
+  if (typeof mode === 'number') sleepTimer = setTimeout(() => (audio.pause(), letSleep(), setSleep('off')), mode * 60000);
   const b = $('#sleep');
   b.textContent = mode === 'off' ? 'Timer aus' : mode === 'end' ? 'Timer: Folgenende' : `Timer ${mode} Min.`;
   b.setAttribute('aria-pressed', String(mode !== 'off'));
@@ -1132,14 +1373,20 @@ function updatePositionState() {
     navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate });
   } catch {}
 }
+function onMedia(action, fn) {
+  try {
+    navigator.mediaSession?.setActionHandler(action, fn);
+  } catch {}
+}
+// While the page is awake, play runs resumePlayback (switches to the downloaded file, recovers a dropped
+// stream). Without handlers iOS plays and pauses the <audio> element itself, which works while the page sleeps.
+function setPlayHandlers(on) {
+  onMedia('play', on ? resumePlayback : null);
+  onMedia('pause', on ? () => audio.pause() : null);
+}
 if ('mediaSession' in navigator) {
-  const h = (a, fn) => {
-    try {
-      navigator.mediaSession.setActionHandler(a, fn);
-    } catch {}
-  };
-  h('play', () => audio.play());
-  h('pause', () => audio.pause());
+  const h = onMedia;
+  setPlayHandlers(true);
   h('seekbackward', (d) => skip(-(d.seekOffset || 15)));
   h('seekforward', (d) => skip(d.seekOffset || 30));
   h('seekto', (d) => {
@@ -1152,9 +1399,14 @@ if ('mediaSession' in navigator) {
 }
 
 // Hidden: save the position. Visible again: check feeds for new episodes to fetch.
-document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? saveProgress() : scheduleSync()));
+// The phone may be in another network by then, so the network is checked anew.
+document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? saveProgress() : ((net.at = 0), scheduleSync())));
 
 // ---------- boot ----------
+// Tell iOS this is a media player (iOS 17+): playback, also with the ring/silent switch on silent.
+try {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+} catch {}
 await initDownloads();
 if (state.current) loadEpisode(state.current, false);
 setSleep('off');
