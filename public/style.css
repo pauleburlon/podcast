@@ -84,7 +84,7 @@ input[type="search"] { width: 100%; }
 dialog.raw-sheet.player { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-3)); height: 100%; }
 .player > * { max-width: 32rem; margin-inline: auto; }
 .sheet-top { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
-.player #sheetArt .art { width: min(100%, 300px); height: auto; aspect-ratio: 1; }
+.player #sheetArt .art { display: block; width: min(100%, 300px); height: auto; aspect-ratio: 1; margin-inline: auto; }
 .player h2 { margin: var(--space-3) 0 var(--space-1); font-size: 21px; line-height: 28px; }
 .player .raw-meta { margin: 0 0 var(--space-2); }
 #seek { width: 100%; margin: 0; accent-color: var(--ink); height: 28px; }
