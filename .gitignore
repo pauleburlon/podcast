@@ -5,3 +5,7 @@ worker/.wrangler/
 .claude/
 # the Worker's access key, kept only on this Mac
 .access-key
+
+# local Claude files, they point into the Obsidian vault
+CLAUDE.local.md
+.claude/settings.local.json
