@@ -34,14 +34,14 @@ Lokal läuft die App weiter mit `node server.js` (ohne Schlüssel, der lokale Se
 ## Funktionen
 
 - Suche im Apple-Podcast-Verzeichnis (Ersatz: fyyd.de) oder direkte RSS-URL
-- „Neu“: alle ungehörten Folgen aller Abos, die neueste zuerst; mit „Fertig“ verschwindet eine Folge (Rückgängig im Hinweis)
+- „Neu“: alle ungehörten Folgen aller Abos, die neueste zuerst; mit dem Häkchen verschwindet eine Folge (Rückgängig im Hinweis)
 - Abos, Warteschlange
 - Player: ±15/30 s, Geschwindigkeit, Sleep-Timer, Shownotes
 - Sperrbildschirm-/Kontrollzentrum-/AirPods-Steuerung (Media Session API). iOS friert eine pausierte Home-Bildschirm-App
   im Hintergrund nach wenigen Sekunden ein, dann täte die Play-Taste nichts. Deshalb hält ein unhörbarer Web-Audio-Ton
   die App nach einer Pause 30 Minuten wach (`AWAKE_AFTER_PAUSE`); danach übernimmt iOS Play/Pause selbst.
 - Fortschritt pro Folge wird gespeichert und fortgesetzt
-- Downloads für offline: Folge mit „Laden“ aufs Gerät holen (IndexedDB), Tab „Downloads“ mit Speicherbelegung,
+- Downloads für offline: Folge mit dem Pfeil aufs Gerät holen (IndexedDB), Tab „Downloads“ mit Speicherbelegung,
   „Gehörte löschen“ und automatischem Löschen nach dem Hören
 - Die 5 neuesten ungehörten Folgen werden automatisch geladen (eine nach der anderen, nur bei offener App);
   gehörte oder nachgerückte automatische Downloads werden wieder gelöscht

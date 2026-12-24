@@ -4,6 +4,15 @@
 .hidden { display: none !important; }
 img { display: block; }
 
+/* No zoom on a double tap: "−15 s, −15 s" means 30 seconds, not a close-up of the button. Pinching still works. */
+html { touch-action: manipulation; }
+/* Quick taps on a button shouldn't select its label either. */
+button { -webkit-user-select: none; user-select: none; }
+
+/* Symbols: 14px in the colour of the text, square ends. Taps go to the button, never to a stroke of the drawing. */
+.icon { display: inline-block; width: 14px; height: 14px; vertical-align: -1px; fill: currentColor; pointer-events: none; }
+.icon .line { fill: none; stroke: currentColor; stroke-width: 2; }
+
 .app {
   box-sizing: border-box;
   max-width: calc(var(--measure) + 2 * var(--space-3));
@@ -82,18 +91,56 @@ img { display: block; }
 input[type="search"] { width: 100%; }
 .check { display: flex; align-items: center; gap: var(--space-1); padding: 8px 0; }
 
+/* ---------- Sheets ---------- */
+/* An opened sheet takes the focus itself (autofocus in index.html), so no button wakes up with a focus ring.
+   Edge to edge there is nothing to frame left and right; the page behind stays put while the sheet scrolls. */
+dialog.raw-sheet { border-inline: 0; overscroll-behavior: none; }
+dialog.raw-sheet:focus-visible { outline: none; }
+
 /* ---------- Player sheet ---------- */
-dialog.raw-sheet.player { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-3)); height: 100%; }
+dialog.raw-sheet.player { max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--space-3)); height: 100%; padding-top: var(--space-1); }
 .player > * { max-width: 32rem; margin-inline: auto; }
-.sheet-top { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+/* The cross is as small as a button gets, so the artwork starts right below it (padding-top above). */
+.sheet-top { display: flex; justify-content: flex-end; margin-bottom: var(--space-1); }
+.sheet-top button { padding-inline: 6px; }
 .player #sheetArt .art { display: block; width: min(100%, 300px); height: auto; aspect-ratio: 1; margin-inline: auto; }
 .player h2 { margin: var(--space-3) 0 var(--space-1); font-size: 21px; line-height: 28px; }
 .player .raw-meta { margin: 0 0 var(--space-2); }
-#seek { width: 100%; margin: 0; accent-color: var(--ink); height: 28px; }
+/* Position: a Raw line with a square handle. iOS only grabs the handle itself, so its box is 44px and
+   just the 14px in the middle are painted. The 15px either side put the visible square flush with the text.
+   --played (0 to 1) comes from app.js. */
+#seek {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: calc(min(100%, 32rem) + 30px);
+  max-width: none;
+  height: 44px;
+  margin: 0 calc((100% - min(100%, 32rem)) / 2 - 15px);
+  background:
+    linear-gradient(var(--ink) 0 0) 15px 50% / calc(var(--played, 0) * (100% - 44px) + 7px) var(--stroke-2) no-repeat,
+    linear-gradient(var(--line) 0 0) 50% 50% / calc(100% - 30px) var(--stroke-1) no-repeat;
+}
+#seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border: 15px solid transparent;
+  border-radius: 0;
+  background: var(--ink) content-box;
+  box-shadow: none;
+}
 .times { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 13px; line-height: 20px; color: var(--ink-muted); }
-.controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) auto var(--space-2); }
-.controls .play-main { min-width: 8rem; min-height: 42px; font-size: 18px; }
-.options { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+/* Both rows share three equal columns: everything lines up, and no button moves when a label changes. */
+.controls, .options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.controls { margin-block: var(--space-2); }
+.controls button { min-height: 42px; }
+.controls .icon { width: 21px; height: 21px; vertical-align: -4px; }
+.options { margin-bottom: var(--space-3); }
+.controls button, .options button { padding-inline: 0; white-space: nowrap; }
+/* Pressed already drops by 1px, the grey iOS flash on top is one effect too many. */
+.player button { -webkit-tap-highlight-color: transparent; }
 .notes { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; border-top: var(--stroke-1) solid var(--line); padding-top: var(--space-2); }
 .notes:empty { display: none; }
 

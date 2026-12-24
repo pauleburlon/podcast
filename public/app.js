@@ -121,6 +121,18 @@ const plain = (html) => new DOMParser().parseFromString(html || '', 'text/html')
 const art = (src, cls = '') =>
   src ? `<img class="art ${cls}" src="${esc(src)}" alt="" loading="lazy">` : `<span class="art raw-placeholder ${cls}"></span>`;
 
+// Symbols, only where one says it as clearly as the word did. Drawn here because iOS likes to turn ▶ and ⏸
+// into colourful emoji. The word lives on as aria-label, so VoiceOver doesn't have to guess.
+const ICONS = {
+  play: '<path d="M2 0v14l11-7z"/>',
+  pause: '<path d="M2 1h4v12H2zM8 1h4v12H8z"/>',
+  close: '<path class="line" d="M2 2l10 10M12 2L2 12"/>',
+  load: '<path class="line" d="M7 0v9M3 5.5l4 4 4-4M1 13h12"/>',
+  done: '<path class="line" d="M1 7.5l4 4L13 3"/>',
+  more: '<path d="M0 5.5h3v3H0zM5.5 5.5h3v3h-3zM11 5.5h3v3h-3z"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 14 14" aria-hidden="true">${ICONS[name]}</svg>`;
+
 // ---------- downloads (IndexedDB) ----------
 // Audio is stored as a Blob and played through an object URL. Blobs read back from IndexedDB are
 // disk-backed, so keeping a URL per download is cheap and lets playback start synchronously in the
@@ -541,11 +553,11 @@ function epItem(ep, { showPodcast = false } = {}) {
   const job = active.get(ep.id);
   const progressText = job && (job.waiting ? 'Wartet' : job.total ? `${Math.floor((job.got / job.total) * 100)} %` : fmtBytes(job.got));
   const dl = downloads.has(ep.id)
-    ? '<button type="button" class="raw-tap" data-action="menu" aria-pressed="true">Offline</button>'
+    ? '<button type="button" class="raw-tap" data-action="menu" aria-pressed="true" aria-label="Offline verfügbar">' + icon('load') + '</button>'
     : job
-      ? `<button type="button" class="raw-tap" data-action="cancel">${progressText} · Abbrechen</button>`
-      : '<button type="button" class="raw-tap" data-action="dl">Laden</button>';
-  const done = p?.played ? '' : '<button type="button" class="raw-tap" data-action="done">Fertig</button>';
+      ? `<button type="button" class="raw-tap" data-action="cancel" aria-label="${progressText}, Abbrechen">${progressText} ${icon('close')}</button>`
+      : '<button type="button" class="raw-tap" data-action="dl" aria-label="Laden">' + icon('load') + '</button>';
+  const done = p?.played ? '' : '<button type="button" class="raw-tap" data-action="done" aria-label="Fertig">' + icon('done') + '</button>';
   const playLabel = isCur && !audio.paused ? 'Pause' : started ? 'Weiterhören' : 'Abspielen';
   const artSrc = downloads.get(ep.id)?.artUrl || ep.artwork;
   return `
@@ -559,10 +571,10 @@ function epItem(ep, { showPodcast = false } = {}) {
       </div>
       ${pct ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ''}
       <div class="ep-actions">
-        <button type="button" class="raw-tap" data-action="play">${playLabel}</button>
+        <button type="button" class="raw-tap" data-action="play" aria-label="${playLabel}">${icon(playLabel === 'Pause' ? 'pause' : 'play')}</button>
         ${dl}
         ${done}
-        <button type="button" class="raw-tap" data-action="menu">Mehr</button>
+        <button type="button" class="raw-tap" data-action="menu" aria-label="Mehr">${icon('more')}</button>
       </div>
     </li>`;
 }
@@ -835,7 +847,7 @@ async function viewDownloads() {
         ? `<p class="label">Auf dem Gerät</p><ul class="list">${items.map((d) => epItem(d.ep, { showPodcast: true })).join('')}</ul>`
         : running.length
           ? ''
-          : '<p>Noch nichts geladen. Tippe bei einer Folge auf „Laden“, dann läuft sie auch ohne Netz.</p>'
+          : `<p>Noch nichts geladen. Tippe bei einer Folge auf ${icon('load')}, dann läuft sie auch ohne Netz.</p>`
     }`;
   $('#autoDl').onchange = (e) => {
     state.autoDownload = e.target.checked;
@@ -1030,7 +1042,7 @@ function viewQueue() {
   setHeader('Warteschlange', true);
   view.innerHTML = state.queue.length
     ? `<ul class="list">${state.queue.map((e) => epItem(e, { showPodcast: true })).join('')}</ul>`
-    : '<p>Die Warteschlange ist leer. Unter „Mehr“ legst du eine Folge hinein.</p>';
+    : `<p>Die Warteschlange ist leer. Unter ${icon('more')} legst du eine Folge hinein.</p>`;
 }
 
 // Asked once per device: the key that lets the app use its Cloudflare Worker.
@@ -1275,8 +1287,10 @@ function skip(sec) {
 
 function updatePlayButtons() {
   const label = audio.paused ? 'Abspielen' : 'Pause';
-  $('#play').textContent = label;
-  $('#miniPlay').textContent = label;
+  for (const b of [$('#play'), $('#miniPlay')]) {
+    b.innerHTML = icon(audio.paused ? 'play' : 'pause');
+    b.setAttribute('aria-label', label);
+  }
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
   refreshEp(state.current?.id);
 }
@@ -1285,7 +1299,9 @@ function updateProgressUI() {
   const d = audio.duration || state.current?.duration || 0;
   const t = audio.currentTime;
   $('#miniBar').style.width = d ? `${(t / d) * 100}%` : '0';
-  if (!seeking) $('#seek').value = d ? Math.round((t / d) * 1000) : 0;
+  if (seeking) return; // the finger is on the handle: line and times follow it, not the playback
+  seek.value = d ? Math.round((t / d) * 1000) : 0;
+  seek.style.setProperty('--played', seek.value / 1000);
   $('#cur').textContent = fmtTime(t);
   $('#rem').textContent = `-${fmtTime(d - t)}`;
 }
@@ -1309,17 +1325,32 @@ $('#play').onclick = togglePlay;
 $('#back15').onclick = () => skip(-15);
 $('#fwd30').onclick = () => skip(30);
 $('#miniOpen').onclick = () => $('#sheet').showModal();
+$('#sheetClose').innerHTML = icon('close');
 $('#sheetClose').onclick = () => $('#sheet').close();
 $('#queueBtn').onclick = () => {
   $('#sheet').close();
   location.hash = '#/queue';
 };
 
-// Swipe down from the top of the sheet closes it (no motion after release: it is simply gone).
+// Swipe down from the top of the sheet closes it. The sheet follows the finger (no motion after release:
+// it is simply gone, or back in place). Not from the slider: seeking with a sloppy thumb is not a goodbye.
 let touchY = null;
-$('#sheet').addEventListener('touchstart', (e) => (touchY = $('#sheet').scrollTop === 0 ? e.touches[0].clientY : null), { passive: true });
+$('#sheet').addEventListener('touchstart', (e) => {
+  touchY = $('#sheet').scrollTop <= 0 && e.touches.length === 1 && e.target !== seek ? e.touches[0].clientY : null;
+}, { passive: true });
+$('#sheet').addEventListener('touchmove', (e) => {
+  if (touchY === null) return;
+  // The first 8px don't count, or every tap would make the sheet wobble.
+  const dy = $('#sheet').scrollTop <= 0 ? e.touches[0].clientY - touchY - 8 : 0;
+  $('#sheet').style.transform = dy > 0 ? `translateY(${dy}px)` : '';
+}, { passive: true });
 $('#sheet').addEventListener('touchend', (e) => {
+  $('#sheet').style.transform = '';
   if (touchY !== null && e.changedTouches[0].clientY - touchY > 90) $('#sheet').close();
+  touchY = null;
+});
+$('#sheet').addEventListener('touchcancel', () => {
+  $('#sheet').style.transform = '';
   touchY = null;
 });
 
@@ -1327,12 +1358,20 @@ let seeking = false;
 const seek = $('#seek');
 seek.addEventListener('input', () => {
   seeking = true;
-  $('#cur').textContent = fmtTime((seek.value / 1000) * (audio.duration || 0));
+  const d = audio.duration || state.current?.duration || 0;
+  const t = (seek.value / 1000) * d;
+  seek.style.setProperty('--played', seek.value / 1000);
+  $('#cur').textContent = fmtTime(t);
+  $('#rem').textContent = `-${fmtTime(d - t)}`;
 });
 seek.addEventListener('change', () => {
   if (audio.duration) audio.currentTime = (seek.value / 1000) * audio.duration;
   seeking = false;
+  updateProgressUI();
 });
+// Dragged away and back to the same spot there is no change event, so letting go ends the seeking too.
+seek.addEventListener('pointerup', () => (seeking = false));
+seek.addEventListener('pointercancel', () => (seeking = false));
 
 const SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2];
 $('#speed').onclick = () => {
@@ -1351,7 +1390,7 @@ function setSleep(mode) {
   // Asleep: no need to keep the page awake for the lock screen.
   if (typeof mode === 'number') sleepTimer = setTimeout(() => (audio.pause(), letSleep(), setSleep('off')), mode * 60000);
   const b = $('#sleep');
-  b.textContent = mode === 'off' ? 'Timer aus' : mode === 'end' ? 'Timer: Folgenende' : `Timer ${mode} Min.`;
+  b.textContent = mode === 'off' ? 'Timer aus' : mode === 'end' ? 'Bis Folgenende' : `Timer ${mode} Min.`;
   b.setAttribute('aria-pressed', String(mode !== 'off'));
 }
 $('#sleep').onclick = () => setSleep(SLEEP[(SLEEP.indexOf(sleepMode) + 1) % SLEEP.length]);

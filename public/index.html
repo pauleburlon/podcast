@@ -33,7 +33,7 @@
         <b id="miniTitle"></b>
         <span class="raw-meta" id="miniShow"></span>
       </button>
-      <button type="button" class="raw-tap" id="miniPlay">Abspielen</button>
+      <button type="button" class="raw-tap" id="miniPlay" aria-label="Abspielen"></button>
       <div class="mini-progress"><div id="miniBar"></div></div>
     </div>
     <nav class="tabs" aria-label="Bereiche">
@@ -44,8 +44,8 @@
     </nav>
   </div>
 
-  <dialog class="raw-sheet player" id="sheet" aria-label="Player">
-    <div class="sheet-top"><button type="button" class="raw-tap" id="sheetClose">Schließen</button></div>
+  <dialog class="raw-sheet player" id="sheet" aria-label="Player" autofocus>
+    <div class="sheet-top"><button type="button" class="raw-tap" id="sheetClose" aria-label="Schließen"></button></div>
     <div id="sheetArt"></div>
     <h2 id="sheetTitle"></h2>
     <p class="raw-meta" id="sheetShow"></p>
@@ -53,7 +53,7 @@
     <div class="times"><span id="cur">0:00</span><span id="rem">-0:00</span></div>
     <div class="controls">
       <button type="button" class="raw-tap" id="back15" aria-label="15 Sekunden zurück">−15 s</button>
-      <button type="button" class="raw-tap play-main" id="play">Abspielen</button>
+      <button type="button" class="raw-tap play-main" id="play" aria-label="Abspielen"></button>
       <button type="button" class="raw-tap" id="fwd30" aria-label="30 Sekunden vor">+30 s</button>
     </div>
     <div class="options">
@@ -64,7 +64,7 @@
     <div class="notes" id="sheetNotes"></div>
   </dialog>
 
-  <dialog class="raw-sheet" id="menu" aria-label="Aktionen"></dialog>
+  <dialog class="raw-sheet" id="menu" aria-label="Aktionen" autofocus></dialog>
 
   <div class="raw-toast toast hidden" id="toast" role="status"></div>
   <audio id="audio" preload="metadata"></audio>
